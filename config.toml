@@ -21,12 +21,166 @@ trusted_merchants = [
 [[rss]]
 name = "Dealabs — erreurs de prix"
 url = "https://www.dealabs.com/rss/groupe/erreur-de-prix"
+category = "Erreur de prix"
+
+[[rss]]
+name = "Mydealz (DE) — Preisfehler"
+url = "https://www.mydealz.de/rss/gruppe/preisfehler"
+category = "Erreur de prix (Europe)"
+
+[[rss]]
+name = "Dealabs — smartphones"
+url = "https://www.dealabs.com/rss/groupe/smartphones"
+category = "High-tech"
+
+[[rss]]
+name = "Dealabs — téléviseurs"
+url = "https://www.dealabs.com/rss/groupe/televiseurs"
+category = "High-tech"
+
+[[rss]]
+name = "Dealabs — cartes graphiques"
+url = "https://www.dealabs.com/rss/groupe/cartes-graphiques"
+category = "Informatique"
+
+[[rss]]
+name = "Dealabs — informatique"
+url = "https://www.dealabs.com/rss/groupe/informatique"
+category = "Informatique"
+
+[[rss]]
+name = "Dealabs — consoles et jeux vidéo"
+url = "https://www.dealabs.com/rss/groupe/consoles-jeux-video"
+category = "Consoles et jeux vidéo"
+
+[[rss]]
+name = "Dealabs — high-tech"
+url = "https://www.dealabs.com/rss/groupe/high-tech"
+category = "High-tech"
+
+[[rss]]
+name = "Dealabs — moto"
+url = "https://www.dealabs.com/rss/groupe/moto"
+category = "Moto"
+
+[[rss]]
+name = "Dealabs — auto-moto"
+url = "https://www.dealabs.com/rss/groupe/auto-moto"
+category = "Auto et moto"
+
+[[rss]]
+name = "Dealabs — montres"
+url = "https://www.dealabs.com/rss/groupe/montres"
+category = "Horlogerie"
+
+[[rss]]
+name = "Dealabs — sneakers"
+url = "https://www.dealabs.com/rss/groupe/sneakers"
+category = "Chaussures"
+
+[[rss]]
+name = "Dealabs — chaussures"
+url = "https://www.dealabs.com/rss/groupe/chaussures"
+category = "Chaussures"
+
+[[rss]]
+name = "Dealabs — mode homme"
+url = "https://www.dealabs.com/rss/groupe/mode-homme"
+category = "Mode"
+
+[[rss]]
+name = "Dealabs — mode femme"
+url = "https://www.dealabs.com/rss/groupe/mode-femme"
+category = "Mode"
+
+[[rss]]
+name = "Dealabs — mode et accessoires"
+url = "https://www.dealabs.com/rss/groupe/mode-accessoires"
+category = "Mode"
+
+[[rss]]
+name = "Dealabs — parfums"
+url = "https://www.dealabs.com/rss/groupe/parfums"
+category = "Luxe et beauté"
+
+[[rss]]
+name = "Dealabs — électroménager"
+url = "https://www.dealabs.com/rss/groupe/electromenager"
+category = "Électroménager"
+
+[[rss]]
+name = "Dealabs — mobilier"
+url = "https://www.dealabs.com/rss/groupe/mobilier"
+category = "Maison"
+
+[[rss]]
+name = "Dealabs — jardin"
+url = "https://www.dealabs.com/rss/groupe/jardin"
+category = "Maison"
+
+[[rss]]
+name = "Dealabs — outillage"
+url = "https://www.dealabs.com/rss/groupe/outillage"
+category = "Outillage"
+
+[[rss]]
+name = "Dealabs — bricolage"
+url = "https://www.dealabs.com/rss/groupe/bricolage"
+category = "Outillage"
+
+[[rss]]
+name = "Dealabs — sports et plein air"
+url = "https://www.dealabs.com/rss/groupe/sports-plein-air"
+category = "Sport"
+
+[[rss]]
+name = "Dealabs — hôtels"
+url = "https://www.dealabs.com/rss/groupe/hotels"
+category = "Voyages"
+
+[[rss]]
+name = "Dealabs — voyages"
+url = "https://www.dealabs.com/rss/groupe/voyages"
+category = "Voyages"
+
+[[rss]]
+name = "Voyages Pirates"
+url = "https://www.voyagespirates.fr/feed/"
+category = "Voyages"
+
+[[rss]]
+name = "Dealabs — les plus populaires"
+url = "https://www.dealabs.com/rss/hot"
 category = "Toutes"
 
 [[rss]]
 name = "Dealabs — nouveaux deals"
 url = "https://www.dealabs.com/rss/nouveaux"
 category = "Toutes"
+
+[[rss]]
+name = "Mydealz (DE) — populaires"
+url = "https://www.mydealz.de/rss/hot"
+category = "Europe (vérifier la livraison en France)"
+
+[[rss]]
+name = "Mydealz (DE) — nouveaux"
+url = "https://www.mydealz.de/rss/new"
+category = "Europe (vérifier la livraison en France)"
+
+[[rss]]
+name = "Chollometro (ES) — populaires"
+url = "https://www.chollometro.com/rss/hot"
+category = "Europe (vérifier la livraison en France)"
+
+[[rss]]
+name = "Chollometro (ES) — nouveaux"
+url = "https://www.chollometro.com/rss/nuevos"
+category = "Europe (vérifier la livraison en France)"
+
+# Flux testés le 07/12/2026 : tous répondent. Ordre = priorité d'étiquetage
+# (une même offre présente dans plusieurs flux n'est analysée et signalée qu'une fois).
+# Retirés car inexistants ou fermés : pepper.it (fermé en 2025), Secret Flying (pas de flux RSS public).
 
 # Ajoutez ici d'autres flux publics (marchands, outlets, comparateurs, blogs moto/luxe…)
 # [[rss]]
