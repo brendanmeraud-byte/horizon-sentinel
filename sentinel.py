@@ -89,7 +89,7 @@ REF_RE = re.compile(
     r"((?:\d{1,3}(?:[   .]\d{3})+|\d+)(?:[,.]\d{1,2})?\s?(?:€|eur\b|euros?\b))",
     re.I,
 )
-ERROR_KEYWORDS = re.compile(r"erreur de prix|bug de prix|price error|prix bug|\bbug\b|erreur d'affichage|fehlpreis|preisfehler", re.I)
+ERROR_KEYWORDS = re.compile(r"erreur de prix|error de precio|fallo de precio|erreur tarifaire|error fare|mistake fare|bug de prix|price error|prix bug|\bbug\b|erreur d'affichage|fehlpreis|preisfehler", re.I)
 EXCLUDE_KEYWORDS = re.compile(
     r"/mois|par mois|abonnement|forfait|location|acompte|\bHT\b|hors taxes?|reconditionn|occasion|"
     r"contrefa|réplique|coque pour|housse pour|protection d'écran|câble pour",
