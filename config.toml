@@ -365,11 +365,6 @@ name = "Rouje"
 category = "Mode"
 
 [[shopify.shops]]
-domain = "www.faguo-store.com"
-name = "Faguo"
-category = "Mode"
-
-[[shopify.shops]]
 domain = "www.armorlux.com"
 name = "Armor-Lux"
 category = "Mode"
