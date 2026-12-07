@@ -10,7 +10,7 @@ realert_after_days = 14       # ou si la même offre réapparaît après 14 jour
 max_age_hours = 72            # ignore les offres RSS publiées il y a plus de 72 h
 min_price_flagged_eur = 20    # erreurs signalées sans prix de référence : ignorées sous ce prix
 max_alerts_per_source = 3     # au-delà (soldes générales), un message de résumé ; les P0 passent toujours
-stable_hours = 48             # un prix inchangé depuis 48 h sert de référence pour détecter une chute
+stable_hours = 6              # un prix inchangé depuis 6 h sert de référence pour détecter une chute
 trusted_merchants = [
   "amazon", "fnac", "darty", "boulanger", "ldlc", "materiel.net", "topachat", "cdiscount",
   "decathlon", "ikea", "leclerc", "carrefour", "auchan", "lidl", "apple", "samsung",
