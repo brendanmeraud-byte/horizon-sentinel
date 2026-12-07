@@ -1,0 +1,43 @@
+name: horizon-sentinel
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # toutes les 10 min (GitHub peut retarder de quelques minutes)
+  workflow_dispatch: {}        # bouton « Run workflow » pour lancer à la main
+
+concurrency:
+  group: horizon-sentinel
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # L'historique des prix (SQLite) est conservé d'un passage à l'autre via le cache GitHub
+      - name: Restaurer l'historique
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sentinel.db
+          key: sentinel-db-${{ github.run_id }}
+          restore-keys: sentinel-db-
+
+      - name: Passage de surveillance
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          KEEPA_API_KEY: ${{ secrets.KEEPA_API_KEY }}
+        run: python sentinel.py
+
+      - name: Sauvegarder l'historique
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/sentinel.db
+          key: sentinel-db-${{ github.run_id }}
