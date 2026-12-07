@@ -375,6 +375,7 @@ GIFT_RE = re.compile(r"carte[- ]cadeau|gift ?card|e-carte|bon d'achat|geschenkka
 # Variantes comparables entre elles : tailles et couleurs uniquement (pas modèles, lots, versions…)
 SIZE_COLOR_RE = re.compile(r"taille|size|pointure|gr(ö|o)(ß|ss)e|talla|couleur|colou?r|farbe|coloris|teinte|width|largeur|length|longueur|^eu$|^us$|^uk$", re.I)
 PACK_RE = re.compile(r"pack|lot|quantit|bundle|set", re.I)
+DIM_RE = re.compile(r"\d+\s?[x×]\s?\d+")  # dimensions (literie, tapis…) : tailles non comparables entre elles
 
 
 def shopify_product_obs(p: dict, shop: dict, sibling_spread: float = 0.10) -> list[Obs]:
@@ -394,6 +395,8 @@ def shopify_product_obs(p: dict, shop: dict, sibling_spread: float = 0.10) -> li
     prices = [num(v.get("price")) for v in variants]
     opt_names = [str(o.get("name", "")).strip() for o in (p.get("options") or []) if isinstance(o, dict)]
     comparable = bool(opt_names) and all(SIZE_COLOR_RE.search(n) and not PACK_RE.search(n) for n in opt_names)
+    if any(DIM_RE.search(str(v.get("title") or "")) for v in variants):
+        comparable = False
     out = []
     for i, v in enumerate(variants):
         price = prices[i]
@@ -824,6 +827,17 @@ def run(cfg: dict, db_path: str, dry_run: bool = False) -> int:
     order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
     to_send = sorted(((o, v) for o, v in verdicts if should_alert(db, o, v, cfg)),
                      key=lambda ov: (order[ov[1].priority], -ov[1].score))
+    # Une seule alerte par article et par prix (plusieurs tailles au même prix = une alerte)
+    seen_items: dict[tuple, int] = {}
+    grouped = []
+    for o, v in to_send:
+        k = (o.url.split("?")[0], round(o.final_price, 2))
+        if k in seen_items:
+            db.save_alert(o, v)  # mémorisée sans être renvoyée
+            continue
+        seen_items[k] = 1
+        grouped.append((o, v))
+    to_send = grouped
     # Plafond par source : des soldes générales dans une boutique ne doivent pas noyer les alertes
     cap = cfg.get("general", {}).get("max_alerts_per_source", 3)
     per_src: dict[str, int] = {}
@@ -978,6 +992,11 @@ def selftest() -> int:
         {"id": 11, "title": "S8+", "price": "599.00"}]}
     check("modèles différents d'un même article → pas de comparaison entre variantes",
           all(x.sibling_ref is None for x in shopify_product_obs(models, {"domain": "s"})))
+    beds = {"title": "Sommier", "handle": "b", "options": [{"name": "Couleur"}, {"name": "Taille"}], "variants": [
+        {"id": 12, "title": "Gris / 90 x 200 cm", "price": "450.00"}, {"id": 13, "title": "Gris / 160 x 200 cm", "price": "750.00"},
+        {"id": 14, "title": "Gris / 180 x 200 cm", "price": "750.00"}, {"id": 15, "title": "Gris / 140 x 190 cm", "price": "750.00"}]}
+    check("dimensions de literie (90 x 200 vs 160 x 200) → pas de comparaison",
+          all(x.sibling_ref is None for x in shopify_product_obs(beds, {"domain": "s"})))
     gift = {"title": "Carte cadeau", "handle": "g", "variants": [{"id": 8, "title": "25", "price": "25.00"}]}
     check("cartes cadeaux ignorées", shopify_product_obs(gift, {"domain": "s"}) == [])
     rob = dict(key="shop:s:99", title="Robot aspirateur", url="u", source="Boutique s", merchant="s", in_stock=True)
