@@ -9,6 +9,8 @@ realert_extra_drop_pct = 5    # nouvelle alerte si le prix rebaisse d'au moins 5
 realert_after_days = 14       # ou si la même offre réapparaît après 14 jours
 max_age_hours = 72            # ignore les offres RSS publiées il y a plus de 72 h
 min_price_flagged_eur = 20    # erreurs signalées sans prix de référence : ignorées sous ce prix
+max_alerts_per_source = 3     # au-delà (soldes générales), un message de résumé ; les P0 passent toujours
+stable_hours = 48             # un prix inchangé depuis 48 h sert de référence pour détecter une chute
 trusted_merchants = [
   "amazon", "fnac", "darty", "boulanger", "ldlc", "materiel.net", "topachat", "cdiscount",
   "decathlon", "ikea", "leclerc", "carrefour", "auchan", "lidl", "apple", "samsung",
@@ -210,6 +212,187 @@ deal_min_price_eur = 30         # ignore les petits articles
 # domain = 4
 # label = "RTX 5080"
 # category = "Composants PC"
+
+# --------------------------------------------------------------------------- Boutiques en ligne (relevé direct)
+# Catalogues publics des boutiques (Shopify /products.json) : le bot relève lui-même les prix chez le
+# marchand, sans attendre qu'une communauté publie l'offre. Boutiques testées le 07/12/2026 : catalogue
+# accessible et prix en euros. Détection : prix d'une taille/couleur anormalement bas par rapport aux
+# autres, chute brutale d'un prix resté stable, motif d'erreur décimale.
+
+[shopify]
+enabled = true
+max_pages = 8           # 250 articles par page
+sibling_spread = 0.10   # les autres tailles/couleurs doivent avoir des prix proches (±10 %) pour comparer
+
+[[shopify.shops]]
+domain = "fr.ecoflow.com"
+name = "EcoFlow FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.anker.com"
+name = "Anker FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.eufy.com"
+name = "eufy FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.soundcore.com"
+name = "Soundcore FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.ugreen.com"
+name = "UGREEN FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.jackery.com"
+name = "Jackery FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "www.bluettipower.eu"
+name = "BLUETTI EU"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.xgimi.com"
+name = "XGIMI FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.roborock.com"
+name = "Roborock FR"
+category = "Électroménager"
+
+[[shopify.shops]]
+domain = "fr.dreametech.com"
+name = "Dreame FR"
+category = "Électroménager"
+
+[[shopify.shops]]
+domain = "eu.narwal.com"
+name = "Narwal EU"
+category = "Électroménager"
+
+[[shopify.shops]]
+domain = "www.tediber.com"
+name = "Tediber"
+category = "Maison"
+
+[[shopify.shops]]
+domain = "eu.kith.com"
+name = "Kith Europe"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.sneakersnstuff.com"
+name = "Sneakersnstuff"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.asphaltgold.com"
+name = "Asphaltgold"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.overkillshop.com"
+name = "Overkill"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.patta.nl"
+name = "Patta"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.slamjam.com"
+name = "Slam Jam"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.thenextdoor.fr"
+name = "The Next Door"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.amiparis.com"
+name = "Ami Paris"
+category = "Luxe et créateurs"
+
+[[shopify.shops]]
+domain = "www.apc.fr"
+name = "A.P.C."
+category = "Luxe et créateurs"
+
+[[shopify.shops]]
+domain = "www.casablancaparis.com"
+name = "Casablanca"
+category = "Luxe et créateurs"
+
+[[shopify.shops]]
+domain = "www.polene-paris.com"
+name = "Polène"
+category = "Maroquinerie"
+
+[[shopify.shops]]
+domain = "www.arte-antwerp.com"
+name = "Arte Antwerp"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.balibaris.com"
+name = "Balibaris"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.bonnegueule.fr"
+name = "BonneGueule"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.maisonlabiche.com"
+name = "Maison Labiche"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.rouje.com"
+name = "Rouje"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.faguo-store.com"
+name = "Faguo"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.armorlux.com"
+name = "Armor-Lux"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.lecoqsportif.com"
+name = "Le Coq Sportif"
+category = "Sport"
+
+[[shopify.shops]]
+domain = "www.picture-organic-clothing.com"
+name = "Picture Organic"
+category = "Sport et outdoor"
+
+[[shopify.shops]]
+domain = "www.herschel.eu"
+name = "Herschel Europe"
+category = "Bagagerie"
+
+[[shopify.shops]]
+domain = "www.cabaia.fr"
+name = "Cabaia"
+category = "Accessoires"
 
 # --------------------------------------------------------------------------- Pages produit
 # Pages publiques contenant des données schema.org (beaucoup de boutiques en ont).
