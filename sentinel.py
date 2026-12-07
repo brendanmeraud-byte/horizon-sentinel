@@ -85,7 +85,7 @@ PRICE_RE = re.compile(
     re.I,
 )
 REF_RE = re.compile(
-    r"(?:au lieu de|contre|prix barr[ée]|habituellement|était à|prix conseill[ée])\s*:?\s*"
+    r"(?:au lieu de|contre|prix barr[ée]|habituellement|était à|prix conseill[ée]|statt|anstatt|antes|en lugar de)\s*:?\s*"
     r"((?:\d{1,3}(?:[   .]\d{3})+|\d+)(?:[,.]\d{1,2})?\s?(?:€|eur\b|euros?\b))",
     re.I,
 )
@@ -251,6 +251,8 @@ def parse_rss(xml_text: str, feed: dict) -> list[Obs]:
         link = f.get("link", "") or f.get("guid", "")
         desc = strip_html(f.get("description", "") or f.get("summary", "") or f.get("encoded", ""))
         text = f"{title} {desc}"
+        if feed.get("error_feed"):
+            text += " [erreur de prix]"  # flux dédié aux erreurs signalées
 
         price = None
         for k in ("price", "merchant.price"):
@@ -555,10 +557,16 @@ def analyse(db: DB, o: Obs, cfg: dict) -> Verdict:
             pr = "P1"
         elif kw and d >= 0.4:
             pr = "P2"
-        elif d >= 0.6:
-            pr = "P3"
-    if pr and (savings or 0) < g.get("min_savings_eur", 15):
+        elif kw and ref_price is None and price >= g.get("min_price_flagged_eur", 20):
+            pr = "P2"  # erreur signalée par la communauté, sans prix de référence : à vérifier
+            reasons.append("aucun prix de référence : vérification manuelle nécessaire")
+        # Le seul prix barré du vendeur ne suffit jamais à déclencher une alerte.
+    if pr and ref_price is not None and (savings or 0) < g.get("min_savings_eur", 15):
         pr = None
+    max_age = g.get("max_age_hours", 72)
+    if pr and o.published and now_utc() - o.published > timedelta(hours=max_age):
+        pr = None
+        reasons.append(f"offre publiée il y a plus de {max_age} h : probablement expirée")
     if EXCLUDE_KEYWORDS.search(o.text):
         pr = None
         reasons.append("exclu : prix mensuel / HT / reconditionné / accessoire probable")
@@ -788,6 +796,16 @@ def selftest() -> int:
     o = Obs(key="rss:y", title="Forfait mobile 5G à 9,99€/mois au lieu de 29,99€", price=9.99, url="u",
             source="test", claimed_ref_price=29.99, text="Forfait mobile 5G 9,99€/mois au lieu de 29,99€ erreur de prix")
     check("prix mensuel / abonnement exclu", analyse(db, o, cfg).priority is None)
+    o = Obs(key="rss:z", title="Vestes Lacoste à 60,90€ au lieu de 170€", price=60.9, url="u", source="test",
+            merchant="BazarChic", claimed_ref_price=170, text="Vestes Lacoste à 60,90€ au lieu de 170€")
+    check("promo -64 % sur prix barré vendeur seul → pas d'alerte", analyse(db, o, cfg).priority is None)
+    o = Obs(key="rss:w", title="Chaussures de ski Salomon à 39€", price=39, url="u", source="test",
+            text="Chaussures de ski Salomon à 39€ [erreur de prix]")
+    v = analyse(db, o, cfg)
+    check(f"erreur signalée sans référence → P2 confiance faible (obtenu {v.priority}/{v.confidence})",
+          v.priority == "P2" and v.confidence == "faible")
+    o.published = now_utc() - timedelta(days=10)
+    check("erreur signalée il y a 10 jours → ignorée (probablement expirée)", analyse(db, o, cfg).priority is None)
 
     print("Sources :")
     rss = """<?xml version="1.0"?><rss xmlns:pepper="http://www.pepper.com/rss"><channel>
@@ -798,6 +816,9 @@ def selftest() -> int:
     </channel></rss>"""
     items = parse_rss(rss, {"name": "Flux test", "category": "Outillage"})
     check(f"RSS : 1 offre exploitable lue (obtenu {len(items)})", len(items) == 1)
+    flagged = parse_rss(rss.replace("Erreur de prix : ", ""), {"name": "f", "error_feed": True})
+    check("flux d'erreurs : chaque offre est marquée comme signalée", bool(ERROR_KEYWORDS.search(flagged[0].text)))
+    check("prix barré allemand (statt)", parse_ref_price("Monitor für 99€ statt 299€") == 299)
     it = items[0]
     check(f"RSS : prix 19,90 €, marchand {it.merchant}, prix barré {it.claimed_ref_price}",
           it.price == 19.9 and it.merchant == "Brico Dépôt" and it.claimed_ref_price == 199)
