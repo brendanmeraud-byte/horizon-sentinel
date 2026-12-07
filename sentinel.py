@@ -257,11 +257,10 @@ def parse_rss(xml_text: str, feed: dict) -> list[Obs]:
         price = None
         for k in ("price", "merchant.price"):
             if f.get(k):
-                try:
-                    price = float(str(f[k]).replace(",", ".").replace("€", "").strip())
+                ps = parse_prices(str(f[k]).replace("€", "") + " €")
+                if ps:
+                    price = ps[0]
                     break
-                except ValueError:
-                    pass
         if price is None:
             ps = parse_prices(title) or parse_prices(desc)
             price = ps[0] if ps else None
@@ -819,6 +818,8 @@ def selftest() -> int:
     flagged = parse_rss(rss.replace("Erreur de prix : ", ""), {"name": "f", "error_feed": True})
     check("flux d'erreurs : chaque offre est marquée comme signalée", bool(ERROR_KEYWORDS.search(flagged[0].text)))
     check("prix barré allemand (statt)", parse_ref_price("Monitor für 99€ statt 299€") == 299)
+    big = parse_rss(rss.replace('price="19.90"', 'price="1 704,30€"'), {"name": "f"})
+    check(f"prix RSS avec milliers « 1 704,30€ » (obtenu {big[0].price})", big[0].price == 1704.30)
     it = items[0]
     check(f"RSS : prix 19,90 €, marchand {it.merchant}, prix barré {it.claimed_ref_price}",
           it.price == 19.9 and it.merchant == "Brico Dépôt" and it.claimed_ref_price == 199)
