@@ -7,6 +7,8 @@ min_savings_eur = 15          # pas d'alerte en dessous de cette économie
 min_drop_pct = 25             # seuil bas pour les opportunités P3
 realert_extra_drop_pct = 5    # nouvelle alerte si le prix rebaisse d'au moins 5 %
 realert_after_days = 14       # ou si la même offre réapparaît après 14 jours
+max_age_hours = 72            # ignore les offres RSS publiées il y a plus de 72 h
+min_price_flagged_eur = 20    # erreurs signalées sans prix de référence : ignorées sous ce prix
 trusted_merchants = [
   "amazon", "fnac", "darty", "boulanger", "ldlc", "materiel.net", "topachat", "cdiscount",
   "decathlon", "ikea", "leclerc", "carrefour", "auchan", "lidl", "apple", "samsung",
@@ -22,11 +24,13 @@ trusted_merchants = [
 name = "Dealabs — erreurs de prix"
 url = "https://www.dealabs.com/rss/groupe/erreur-de-prix"
 category = "Erreur de prix"
+error_feed = true
 
 [[rss]]
 name = "Mydealz (DE) — Preisfehler"
 url = "https://www.mydealz.de/rss/gruppe/preisfehler"
 category = "Erreur de prix (Europe)"
+error_feed = true
 
 [[rss]]
 name = "Dealabs — smartphones"
