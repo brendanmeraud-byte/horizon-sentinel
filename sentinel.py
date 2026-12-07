@@ -143,6 +143,7 @@ class Obs:
     in_stock: bool | None = None
     published: datetime | None = None
     keepa: dict = field(default_factory=dict)  # avg30, avg90, min (euros)
+    sibling_ref: float | None = None       # médiane des autres variantes du même article (boutiques)
     text: str = ""                         # texte brut pour mots-clés
 
     @property
@@ -176,6 +177,9 @@ CREATE TABLE IF NOT EXISTS alerts (
   key TEXT, ts TEXT, price REAL, priority TEXT, title TEXT, url TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_key ON alerts(key, ts);
+CREATE TABLE IF NOT EXISTS last (
+  key TEXT PRIMARY KEY, price REAL, ts TEXT, since TEXT
+);
 CREATE TABLE IF NOT EXISTS runlog (
   ts TEXT, source TEXT, status TEXT, items INTEGER, detail TEXT
 );
@@ -199,12 +203,25 @@ class DB:
         r = self.c.execute("SELECT MIN(price) FROM prices WHERE key=?", (key,)).fetchone()
         return r[0] if r and r[0] is not None else None
 
+    def last_price(self, key: str):
+        """Dernier prix connu : (prix, date du dernier relevé, date depuis laquelle ce prix est inchangé)."""
+        r = self.c.execute("SELECT price, ts, since FROM last WHERE key=?", (key,)).fetchone()
+        return (r[0], datetime.fromisoformat(r[1]), datetime.fromisoformat(r[2])) if r else None
+
     def record(self, o: Obs):
-        self.c.execute(
-            "INSERT INTO prices VALUES (?,?,?,?,?,?,?,?)",
-            (o.key, now_utc().isoformat(), o.final_price,
-             None if o.in_stock is None else int(o.in_stock), o.source, o.title[:300], o.url, o.merchant),
-        )
+        """Historique compact : une ligne seulement si le prix change (ou une fois par semaine)."""
+        now = now_utc()
+        prev = self.last_price(o.key)
+        changed = not prev or abs(prev[0] - o.final_price) >= 0.005
+        if changed or now - prev[1] > timedelta(days=7):
+            self.c.execute(
+                "INSERT INTO prices VALUES (?,?,?,?,?,?,?,?)",
+                (o.key, now.isoformat(), o.final_price,
+                 None if o.in_stock is None else int(o.in_stock), o.source, o.title[:300], o.url, o.merchant),
+            )
+        since = now if changed else prev[2]
+        self.c.execute("INSERT OR REPLACE INTO last VALUES (?,?,?,?)",
+                       (o.key, o.final_price, now.isoformat(), since.isoformat()))
 
     def last_alert(self, key: str):
         return self.c.execute(
@@ -219,9 +236,10 @@ class DB:
         self.c.execute("INSERT INTO runlog VALUES (?,?,?,?,?)",
                        (now_utc().isoformat(), source, status, items, detail[:500]))
 
-    def prune(self, keep_days: int = 400):
+    def prune(self, keep_days: int = 180):
         cut = (now_utc() - timedelta(days=keep_days)).isoformat()
         self.c.execute("DELETE FROM prices WHERE ts<?", (cut,))
+        self.c.execute("DELETE FROM last WHERE ts<?", ((now_utc() - timedelta(days=30)).isoformat(),))
         self.c.execute("DELETE FROM runlog WHERE ts<?", ((now_utc() - timedelta(days=30)).isoformat(),))
 
     def commit(self):
@@ -351,6 +369,81 @@ def product_to_obs(p: dict, page: dict) -> Obs | None:
         merchant=page.get("merchant") or urllib.parse.urlparse(page["url"]).netloc.replace("www.", ""),
         seller=seller, category=page.get("category"), reference=ref, in_stock=in_stock, text=title,
     )
+
+
+GIFT_RE = re.compile(r"carte[- ]cadeau|gift ?card|e-carte|bon d'achat|geschenkkarte|gutschein|cadeaux? offerts?|programme de fid", re.I)
+# Variantes comparables entre elles : tailles et couleurs uniquement (pas modèles, lots, versions…)
+SIZE_COLOR_RE = re.compile(r"taille|size|pointure|gr(ö|o)(ß|ss)e|talla|couleur|colou?r|farbe|coloris|teinte|width|largeur|length|longueur|^eu$|^us$|^uk$", re.I)
+PACK_RE = re.compile(r"pack|lot|quantit|bundle|set", re.I)
+
+
+def shopify_product_obs(p: dict, shop: dict, sibling_spread: float = 0.10) -> list[Obs]:
+    """Une observation par variante disponible (taille, couleur…) d'un article de boutique."""
+    if GIFT_RE.search(f"{p.get('title', '')} {p.get('product_type', '')}"):
+        return []
+    dom = shop["domain"]
+    name = shop.get("name", dom)
+    variants = p.get("variants") or []
+
+    def num(x):
+        try:
+            return float(x)
+        except (TypeError, ValueError):
+            return None
+
+    prices = [num(v.get("price")) for v in variants]
+    opt_names = [str(o.get("name", "")).strip() for o in (p.get("options") or []) if isinstance(o, dict)]
+    comparable = bool(opt_names) and all(SIZE_COLOR_RE.search(n) and not PACK_RE.search(n) for n in opt_names)
+    out = []
+    for i, v in enumerate(variants):
+        price = prices[i]
+        if not price or price <= 0 or v.get("available") is False:
+            continue
+        # Comparaison avec les autres variantes, seulement si elles ont toutes à peu près le même prix
+        # (tailles/couleurs) — pas pour des lots de quantités ou des configurations différentes.
+        others = [x for j, x in enumerate(prices) if j != i and x and x > 0]
+        sib = None
+        if comparable and len(others) >= 2:
+            med = statistics.median(others)
+            spread = statistics.median([abs(x - med) for x in others]) / med if med else 1
+            if spread <= sibling_spread:
+                sib = med
+        cmp = num(v.get("compare_at_price"))
+        vt = v.get("title") or ""
+        title = p.get("title", "") + (f" — {vt}" if vt and vt != "Default Title" else "")
+        out.append(Obs(
+            key=f"shop:{dom}:{v.get('id')}", title=title, price=price,
+            url=f"https://{dom}/products/{p.get('handle')}?variant={v.get('id')}",
+            source=f"Boutique {name}", merchant=name, category=shop.get("category"),
+            reference=f"SKU {v['sku']}" if v.get("sku") else None,
+            claimed_ref_price=cmp if cmp and cmp > price else None, in_stock=True,
+            sibling_ref=sib, text=f"{title} {p.get('product_type', '')}",
+        ))
+    return out
+
+
+def fetch_shopify(cfg: dict, db: DB) -> list[Obs]:
+    """Catalogues publics des boutiques (/products.json) : relevé direct des prix chez le marchand."""
+    sc = cfg.get("shopify", {})
+    if not sc.get("enabled", True):
+        return []
+    out: list[Obs] = []
+    for shop in sc.get("shops", []):
+        dom, n = shop["domain"], 0
+        try:
+            for page in range(1, int(sc.get("max_pages", 8)) + 1):
+                data = json.loads(http_get(f"https://{dom}/products.json?limit=250&page={page}", timeout=30))
+                prods = data.get("products") or []
+                for p in prods:
+                    out += shopify_product_obs(p, shop, sc.get("sibling_spread", 0.10))
+                n += len(prods)
+                if len(prods) < 250:
+                    break
+                time.sleep(1)  # politesse
+            db.log(f"boutique {dom}", "ok", n)
+        except Exception as e:
+            db.log(f"boutique {dom}", "erreur", n, f"{type(e).__name__}: {e}")
+    return out
 
 
 def fetch_pages(cfg: dict, db: DB) -> list[Obs]:
@@ -495,6 +588,11 @@ def analyse(db: DB, o: Obs, cfg: dict) -> Verdict:
         refs.append(("moyenne Keepa 90 j", o.keepa["avg90"]))
     elif o.keepa.get("avg30"):
         refs.append(("moyenne Keepa 30 j", o.keepa["avg30"]))
+    prev = db.last_price(o.key)
+    if prev and prev[0] > 0 and now_utc() - prev[2] >= timedelta(hours=g.get("stable_hours", 48)):
+        refs.append((f"prix précédent, inchangé depuis {(now_utc() - prev[2]).days} j", prev[0]))
+    if o.sibling_ref:
+        refs.append(("médiane des autres tailles/couleurs du même article", o.sibling_ref))
     if med90 and len(h90) >= 5:
         refs.append((f"médiane locale 90 j ({len(h90)} relevés)", med90))
     elif med30 and len(h30) >= 3:
@@ -559,7 +657,9 @@ def analyse(db: DB, o: Obs, cfg: dict) -> Verdict:
         elif kw and ref_price is None and price >= g.get("min_price_flagged_eur", 20):
             pr = "P2"  # erreur signalée par la communauté, sans prix de référence : à vérifier
             reasons.append("aucun prix de référence : vérification manuelle nécessaire")
-        # Le seul prix barré du vendeur ne suffit jamais à déclencher une alerte.
+        elif decimal and d >= 0.85:
+            pr = "P2"  # prix ≈ prix barré ÷ 10 ou ÷ 100 : motif typique d'erreur de saisie
+        # Hors motif décimal, le seul prix barré du vendeur ne suffit jamais à déclencher une alerte.
     if pr and ref_price is not None and (savings or 0) < g.get("min_savings_eur", 15):
         pr = None
     max_age = g.get("max_age_hours", 72)
@@ -586,7 +686,7 @@ def analyse(db: DB, o: Obs, cfg: dict) -> Verdict:
     else:
         unevaluated.append("caractère inhabituel (historique insuffisant)")
     merch = f"{o.merchant or ''} {o.seller or ''}".lower()
-    if any(t in merch for t in trusted):
+    if o.key.startswith("shop:") or any(t in merch for t in trusted):
         score += 15 if not o.seller or any(t in o.seller.lower() for t in trusted) else 8
     elif o.merchant:
         score += 5
@@ -705,6 +805,7 @@ def run(cfg: dict, db_path: str, dry_run: bool = False) -> int:
     obs: list[Obs] = []
     obs += fetch_rss(cfg, db)
     obs += fetch_pages(cfg, db)
+    obs += fetch_shopify(cfg, db)
     keepa_key = os.environ.get("KEEPA_API_KEY")
     if cfg.get("keepa", {}).get("enabled") and keepa_key:
         obs += fetch_keepa_products(cfg, db, keepa_key)
@@ -723,6 +824,15 @@ def run(cfg: dict, db_path: str, dry_run: bool = False) -> int:
     order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
     to_send = sorted(((o, v) for o, v in verdicts if should_alert(db, o, v, cfg)),
                      key=lambda ov: (order[ov[1].priority], -ov[1].score))
+    # Plafond par source : des soldes générales dans une boutique ne doivent pas noyer les alertes
+    cap = cfg.get("general", {}).get("max_alerts_per_source", 3)
+    per_src: dict[str, int] = {}
+    kept, overflow = [], []
+    for o, v in to_send:
+        n = per_src.get(o.source, 0)
+        (kept if v.priority == "P0" or n < cap else overflow).append((o, v))
+        per_src[o.source] = n + 1
+    to_send = kept
     sent = 0
     for o, v in to_send:
         msg = format_alert(o, v)
@@ -734,6 +844,18 @@ def run(cfg: dict, db_path: str, dry_run: bool = False) -> int:
         if ok:
             db.save_alert(o, v)
             sent += 1
+    extra: dict[str, int] = {}
+    for o, v in overflow:
+        extra[o.source] = extra.get(o.source, 0) + 1
+        db.save_alert(o, v)  # mémorisées pour ne pas être répétées au passage suivant
+    for src, n in extra.items():
+        msg = (f"<b>HORIZON SENTINEL — RÉSUMÉ</b>\n{n} autre(s) baisse(s) détectée(s) sur "
+               f"« {html.escape(src, quote=False)} » (probablement des soldes générales). "
+               f"Seules les {cap} plus fortes ont été envoyées.")
+        if dry_run:
+            print(re.sub(r"</?b>", "", msg), "\n")
+        else:
+            send_telegram(msg)
     for o in best.values():
         db.record(o)
     db.log("passage", "ok", len(best), f"{sent} alerte(s) sur {len(to_send)} candidate(s)")
@@ -833,6 +955,44 @@ def selftest() -> int:
     po = product_to_obs(extract_jsonld_offers(page)[0], {"url": "https://example.com/p", "category": "Moto"})
     check(f"page JSON-LD : {po.title} {po.price} €, EAN {po.reference}, en stock={po.in_stock}",
           po.price == 54.9 and po.in_stock and po.reference == "4512048590000")
+
+    print("Boutiques en ligne :")
+    prod = {"title": "Veste", "handle": "veste", "product_type": "Veste", "options": [{"name": "Taille"}], "variants": [
+        {"id": 1, "title": "S", "price": "450.00", "available": True, "sku": "A1"},
+        {"id": 2, "title": "M", "price": "450.00", "available": True},
+        {"id": 3, "title": "L", "price": "45.00", "available": True},
+        {"id": 4, "title": "XL", "price": "440.00", "available": False}]}
+    vs = shopify_product_obs(prod, {"domain": "shop.test", "name": "Shop test", "category": "Mode"})
+    check(f"boutique : seules les variantes disponibles sont relevées (obtenu {len(vs)})", len(vs) == 3)
+    v = analyse(db, vs[2], cfg)
+    check(f"taille L à 45 € quand les autres tailles sont à 450 € → P0 (obtenu {v.priority})", v.priority == "P0")
+    check("tailles au prix normal → pas d'alerte", analyse(db, vs[0], cfg).priority is None)
+    packs = {"title": "Câbles", "handle": "c", "options": [{"name": "Taille"}], "variants": [
+        {"id": 5, "title": "x1", "price": "10.00", "available": True},
+        {"id": 6, "title": "x3", "price": "25.00", "available": True},
+        {"id": 7, "title": "x10", "price": "70.00", "available": True}]}
+    check("lots de quantités différentes → pas de comparaison entre variantes",
+          all(x.sibling_ref is None for x in shopify_product_obs(packs, {"domain": "s"})))
+    models = {"title": "Robot", "handle": "r", "options": [{"name": "Modèle"}], "variants": [
+        {"id": 9, "title": "S7", "price": "299.00"}, {"id": 10, "title": "S8", "price": "599.00"},
+        {"id": 11, "title": "S8+", "price": "599.00"}]}
+    check("modèles différents d'un même article → pas de comparaison entre variantes",
+          all(x.sibling_ref is None for x in shopify_product_obs(models, {"domain": "s"})))
+    gift = {"title": "Carte cadeau", "handle": "g", "variants": [{"id": 8, "title": "25", "price": "25.00"}]}
+    check("cartes cadeaux ignorées", shopify_product_obs(gift, {"domain": "s"}) == [])
+    rob = dict(key="shop:s:99", title="Robot aspirateur", url="u", source="Boutique s", merchant="s", in_stock=True)
+    db.record(Obs(price=499.0, **rob))
+    db.c.execute("UPDATE last SET since=? WHERE key=?", ((now_utc() - timedelta(days=10)).isoformat(), rob["key"]))
+    v = analyse(db, Obs(price=49.90, **rob), cfg)
+    check(f"prix inchangé 10 j à 499 € puis 49,90 € → P0 (obtenu {v.priority})", v.priority == "P0")
+    n0 = db.c.execute("SELECT COUNT(*) FROM prices WHERE key=?", (rob["key"],)).fetchone()[0]
+    db.record(Obs(price=499.0, **rob))
+    n1 = db.c.execute("SELECT COUNT(*) FROM prices WHERE key=?", (rob["key"],)).fetchone()[0]
+    check("prix inchangé → pas de nouvelle ligne d'historique", n1 == n0)
+    o = Obs(key="rss:d", title="Casque à 24,90€ au lieu de 249€", price=24.9, url="u", source="test",
+            claimed_ref_price=249, text="Casque à 24,90€ au lieu de 249€")
+    check("prix = prix barré ÷ 10 (motif décimal) → P2 même sans référence vérifiée",
+          analyse(db, o, cfg).priority == "P2")
 
     print("Déduplication :")
     o = Obs(price=99.90, **base)
