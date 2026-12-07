@@ -28,6 +28,9 @@ jobs:
           key: sentinel-db-${{ github.run_id }}
           restore-keys: sentinel-db-
 
+      - name: Auto-test de la logique de détection
+        run: python sentinel.py --selftest
+
       - name: Passage de surveillance
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
