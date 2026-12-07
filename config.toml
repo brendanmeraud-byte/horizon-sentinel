@@ -1,0 +1,64 @@
+# HORIZON SENTINEL — configuration
+# Les secrets (Telegram, Keepa) ne vont JAMAIS ici : ce sont des variables d'environnement
+# (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, KEEPA_API_KEY).
+
+[general]
+min_savings_eur = 15          # pas d'alerte en dessous de cette économie
+min_drop_pct = 25             # seuil bas pour les opportunités P3
+realert_extra_drop_pct = 5    # nouvelle alerte si le prix rebaisse d'au moins 5 %
+realert_after_days = 14       # ou si la même offre réapparaît après 14 jours
+trusted_merchants = [
+  "amazon", "fnac", "darty", "boulanger", "ldlc", "materiel.net", "topachat", "cdiscount",
+  "decathlon", "ikea", "leclerc", "carrefour", "auchan", "lidl", "apple", "samsung",
+  "motoblouz", "dafy", "louis", "fc-moto", "icasque", "mytheresa", "farfetch", "ssense",
+  "zalando", "yoox", "mr porter", "printemps", "galeries lafayette",
+]
+
+# --------------------------------------------------------------------------- Flux RSS
+# Dealabs reste une source complémentaire. Si une URL renvoie 404, ouvrez
+# https://www.dealabs.com/rss dans un navigateur pour récupérer la liste à jour des flux.
+
+[[rss]]
+name = "Dealabs — erreurs de prix"
+url = "https://www.dealabs.com/rss/groupe/erreur-de-prix"
+category = "Toutes"
+
+[[rss]]
+name = "Dealabs — nouveaux deals"
+url = "https://www.dealabs.com/rss/nouveaux"
+category = "Toutes"
+
+# Ajoutez ici d'autres flux publics (marchands, outlets, comparateurs, blogs moto/luxe…)
+# [[rss]]
+# name = "Mon outlet favori"
+# url = "https://exemple.fr/feed"
+# category = "Mode"
+
+# --------------------------------------------------------------------------- Keepa (Amazon FR/DE/IT/ES)
+# Nécessite un abonnement API Keepa (à partir d'environ 19 €/mois) et la variable KEEPA_API_KEY.
+# Domaines : 4 = .fr, 3 = .de, 8 = .it, 9 = .es
+
+[keepa]
+enabled = false
+deals_enabled = true
+deal_domains = [4, 3, 8, 9]
+deal_price_types = [0, 1]      # 0 = vendu par Amazon, 1 = neuf vendeurs tiers
+deal_min_drop_pct = 50          # chute minimale vs moyenne Keepa
+deal_min_price_eur = 30         # ignore les petits articles
+
+# Produits à suivre en continu (un bloc par ASIN)
+# [[keepa.watch]]
+# asin = "B0XXXXXXXX"
+# domain = 4
+# label = "RTX 5080"
+# category = "Composants PC"
+
+# --------------------------------------------------------------------------- Pages produit
+# Pages publiques contenant des données schema.org (beaucoup de boutiques en ont).
+# Si un site bloque l'accès (403, CAPTCHA), le script l'enregistre en échec sans contourner.
+
+# [[pages]]
+# url = "https://www.exemple-boutique.fr/produit/casque-xyz"
+# label = "Casque Shoei NXR2 taille M"
+# category = "Moto"
+# merchant = "iCasque"
