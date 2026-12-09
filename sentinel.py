@@ -376,11 +376,20 @@ GIFT_RE = re.compile(r"carte[- ]cadeau|gift ?card|e-carte|bon d'achat|geschenkka
 SIZE_COLOR_RE = re.compile(r"taille|size|pointure|gr(ö|o)(ß|ss)e|talla|couleur|colou?r|farbe|coloris|teinte|width|largeur|length|longueur|^eu$|^us$|^uk$", re.I)
 PACK_RE = re.compile(r"pack|lot|quantit|bundle|set", re.I)
 DIM_RE = re.compile(r"\d+\s?[x×]\s?\d+")  # dimensions (literie, tapis…) : tailles non comparables entre elles
+# Options de service vendues comme des « produits » (assurance, garantie, protection d'envoi…) : jamais des offres
+SERVICE_RE = re.compile(r"worry[- ]?free|achat sans souci|warranty|extension de garantie|garantie (?:\d|étendue)|"
+                        r"assurance|insurance|protection plan|shipping protection|package protection|care ?plan|"
+                        r"\bseel\b|abonnement|subscription|forfait 4g|service (?:de réparation|client)", re.I)
+PRICE_IN_TITLE_RE = re.compile(r"(?:EUR|€|USD|\$)\s?\d")  # variantes nommées par un montant = paliers de prix
 
 
 def shopify_product_obs(p: dict, shop: dict, sibling_spread: float = 0.10) -> list[Obs]:
     """Une observation par variante disponible (taille, couleur…) d'un article de boutique."""
     if GIFT_RE.search(f"{p.get('title', '')} {p.get('product_type', '')}"):
+        return []
+    if SERVICE_RE.search(f"{p.get('title', '')} {p.get('product_type', '')}"):
+        return []
+    if any(PRICE_IN_TITLE_RE.search(str(v.get("title") or "")) for v in (p.get("variants") or [])):
         return []
     dom = shop["domain"]
     name = shop.get("name", dom)
@@ -844,7 +853,8 @@ def run(cfg: dict, db_path: str, dry_run: bool = False) -> int:
     kept, overflow = [], []
     for o, v in to_send:
         n = per_src.get(o.source, 0)
-        (kept if v.priority == "P0" or n < cap else overflow).append((o, v))
+        p0_cap = cfg.get("general", {}).get("max_p0_per_source", 5)
+        (kept if (v.priority == "P0" and n < p0_cap) or n < cap else overflow).append((o, v))
         per_src[o.source] = n + 1
     to_send = kept
     sent = 0
@@ -998,6 +1008,15 @@ def selftest() -> int:
         {"id": 14, "title": "Gris / 180 x 200 cm", "price": "750.00"}, {"id": 15, "title": "Gris / 140 x 190 cm", "price": "750.00"}]}
     check("dimensions de literie (90 x 200 vs 160 x 200) → pas de comparaison",
           all(x.sibling_ref is None for x in shopify_product_obs(beds, {"domain": "s"})))
+    insur = {"title": "Worry-Free Purchase", "handle": "w", "options": [{"name": "Title"}], "variants": [
+        {"id": 16, "title": "EUR7.99 / This purchase is backed", "price": "7.99"}]}
+    check("assurances / options de service ignorées", shopify_product_obs(insur, {"domain": "s"}) == [])
+    tiers = {"title": "Extension", "handle": "t", "variants": [{"id": 17, "title": "EUR 49 tier", "price": "49.00"}]}
+    check("variantes nommées par un montant ignorées", shopify_product_obs(tiers, {"domain": "s"}) == [])
+    polo = {"title": "Polo Route du Rhum", "handle": "p", "product_type": "Polo", "variants": [{"id": 18, "title": "M", "price": "89.00"}]}
+    pant = {"title": "Men's Service Stripe Pants", "handle": "q", "product_type": "Pants", "variants": [{"id": 19, "title": "M", "price": "120.00"}]}
+    check("vrais vêtements conservés (« Route du Rhum », « Service Stripe »)",
+          len(shopify_product_obs(polo, {"domain": "s"})) == 1 and len(shopify_product_obs(pant, {"domain": "s"})) == 1)
     gift = {"title": "Carte cadeau", "handle": "g", "variants": [{"id": 8, "title": "25", "price": "25.00"}]}
     check("cartes cadeaux ignorées", shopify_product_obs(gift, {"domain": "s"}) == [])
     rob = dict(key="shop:s:99", title="Robot aspirateur", url="u", source="Boutique s", merchant="s", in_stock=True)
