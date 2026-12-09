@@ -223,6 +223,7 @@ deal_min_price_eur = 30         # ignore les petits articles
 enabled = true
 max_pages = 8           # 250 articles par page
 sibling_spread = 0.10   # les autres tailles/couleurs doivent avoir des prix proches (±10 %) pour comparer
+workers = 8             # boutiques relevées en parallèle
 
 [[shopify.shops]]
 domain = "fr.ecoflow.com"
@@ -388,6 +389,232 @@ category = "Bagagerie"
 domain = "www.cabaia.fr"
 name = "Cabaia"
 category = "Accessoires"
+
+# Ajoutées le 09/12/2026 (testées : catalogue accessible, prix en euros)
+
+[[shopify.shops]]
+domain = "fr.shokz.com"
+name = "Shokz FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "fr.hyperx.com"
+name = "HyperX FR"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "eu.baseus.com"
+name = "Baseus EU"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "eu.zendure.com"
+name = "Zendure EU"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "eu.switch-bot.com"
+name = "SwitchBot EU"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "www.nordgreen.com"
+name = "Nordgreen"
+category = "Horlogerie"
+
+[[shopify.shops]]
+domain = "www.rhinoshield.eu"
+name = "RhinoShield EU"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "www.woodcessories.com"
+name = "Woodcessories"
+category = "High-tech"
+
+[[shopify.shops]]
+domain = "eu.elegoo.com"
+name = "Elegoo EU"
+category = "Impression 3D"
+
+[[shopify.shops]]
+domain = "eu.snapmaker.com"
+name = "Snapmaker EU"
+category = "Impression 3D"
+
+[[shopify.shops]]
+domain = "fr.mova-tech.com"
+name = "MOVA FR"
+category = "Électroménager"
+
+[[shopify.shops]]
+domain = "eu.mammotion.com"
+name = "Mammotion EU"
+category = "Jardin"
+
+[[shopify.shops]]
+domain = "www.homecore.com"
+name = "Homecore"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.footdistrict.com"
+name = "Footdistrict"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.urbanjunglestore.com"
+name = "Urban Jungle"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "eu.representclo.com"
+name = "Represent EU"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.dailypaperclothing.com"
+name = "Daily Paper"
+category = "Sneakers et mode"
+
+[[shopify.shops]]
+domain = "www.lemaire.fr"
+name = "Lemaire"
+category = "Luxe et créateurs"
+
+[[shopify.shops]]
+domain = "www.rombaut.com"
+name = "Rombaut"
+category = "Luxe et créateurs"
+
+[[shopify.shops]]
+domain = "www.mfpen.com"
+name = "mfpen"
+category = "Luxe et créateurs"
+
+[[shopify.shops]]
+domain = "www.carel.fr"
+name = "Carel"
+category = "Chaussures"
+
+[[shopify.shops]]
+domain = "www.mephisto.com"
+name = "Mephisto"
+category = "Chaussures"
+
+[[shopify.shops]]
+domain = "www.sebago.fr"
+name = "Sebago FR"
+category = "Chaussures"
+
+[[shopify.shops]]
+domain = "www.fusalp.com"
+name = "Fusalp"
+category = "Sport et outdoor"
+
+[[shopify.shops]]
+domain = "www.k-way.com"
+name = "K-Way"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.cafeducycliste.com"
+name = "Café du Cycliste"
+category = "Sport et outdoor"
+
+[[shopify.shops]]
+domain = "www.satisfyrunning.com"
+name = "Satisfy"
+category = "Sport et outdoor"
+
+[[shopify.shops]]
+domain = "www.ecoalf.com"
+name = "Ecoalf"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.rains.com"
+name = "Rains"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.ucon-acrobatics.com"
+name = "Ucon Acrobatics"
+category = "Bagagerie"
+
+[[shopify.shops]]
+domain = "www.organicbasics.com"
+name = "Organic Basics"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.pompeiibrand.com"
+name = "Pompeii"
+category = "Chaussures"
+
+[[shopify.shops]]
+domain = "www.balzac-paris.fr"
+name = "Balzac Paris"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.figaret.com"
+name = "Figaret"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.loom.fr"
+name = "Loom"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.musier-paris.com"
+name = "Musier Paris"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.soeur.fr"
+name = "Sœur"
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.vicomte-a.com"
+name = "Vicomte A."
+category = "Mode"
+
+[[shopify.shops]]
+domain = "www.cosmoparis.com"
+name = "Cosmoparis"
+category = "Chaussures"
+
+[[shopify.shops]]
+domain = "www.izipizi.com"
+name = "Izipizi"
+category = "Accessoires"
+
+[[shopify.shops]]
+domain = "www.lunettespourtous.com"
+name = "Lunettes pour tous"
+category = "Accessoires"
+
+# --------------------------------------------------------------------------- WooCommerce
+# Boutiques WooCommerce (API publique « Store API »). Ajoutez un bloc par boutique :
+# [[woocommerce.shops]]
+# domain = "www.exemple.fr"
+# name = "Exemple"
+# category = "Mode"
+
+[woocommerce]
+max_pages = 5
+
+# --------------------------------------------------------------------------- Chaînes Telegram publiques
+# Aperçu public des chaînes (https://t.me/s/<nom>). Aucune chaîne n'est ajoutée par défaut : beaucoup de
+# chaînes « bons plans » sont des arnaques. N'ajoutez que des chaînes que vous connaissez et jugez fiables :
+# [[telegram]]
+# channel = "nom_de_la_chaine"
+# name = "Nom affiché"
+# category = "Toutes"
+# error_feed = false     # true si la chaîne ne publie que des erreurs de prix
 
 # --------------------------------------------------------------------------- Pages produit
 # Pages publiques contenant des données schema.org (beaucoup de boutiques en ont).
