@@ -37,6 +37,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
@@ -439,22 +440,114 @@ def fetch_shopify(cfg: dict, db: DB) -> list[Obs]:
     sc = cfg.get("shopify", {})
     if not sc.get("enabled", True):
         return []
-    out: list[Obs] = []
-    for shop in sc.get("shops", []):
-        dom, n = shop["domain"], 0
+    max_pages = int(sc.get("max_pages", 8))
+
+    def grab(shop: dict):
+        """Télécharge le catalogue d'une boutique (exécuté en parallèle, sans toucher à la base)."""
+        prods: list = []
         try:
-            for page in range(1, int(sc.get("max_pages", 8)) + 1):
-                data = json.loads(http_get(f"https://{dom}/products.json?limit=250&page={page}", timeout=30))
-                prods = data.get("products") or []
-                for p in prods:
-                    out += shopify_product_obs(p, shop, sc.get("sibling_spread", 0.10))
-                n += len(prods)
-                if len(prods) < 250:
+            for page in range(1, max_pages + 1):
+                data = json.loads(http_get(f"https://{shop['domain']}/products.json?limit=250&page={page}", timeout=30))
+                batch = data.get("products") or []
+                prods += batch
+                if len(batch) < 250:
                     break
-                time.sleep(1)  # politesse
+                time.sleep(1)  # politesse : une page par seconde et par boutique
+            return shop, prods, None
+        except Exception as e:
+            return shop, prods, f"{type(e).__name__}: {e}"
+
+    out: list[Obs] = []
+    with ThreadPoolExecutor(max_workers=int(sc.get("workers", 8))) as pool:
+        for shop, prods, err in pool.map(grab, sc.get("shops", [])):
+            for p in prods:
+                out += shopify_product_obs(p, shop, sc.get("sibling_spread", 0.10))
+            db.log(f"boutique {shop['domain']}", "erreur" if err else "ok", len(prods), err or "")
+    return out
+
+
+def fetch_woocommerce(cfg: dict, db: DB) -> list[Obs]:
+    """Boutiques WooCommerce : API publique « Store API » (/wp-json/wc/store/v1/products)."""
+    wc = cfg.get("woocommerce", {})
+    out: list[Obs] = []
+    for shop in wc.get("shops", []):
+        dom, n = shop["domain"], 0
+        name = shop.get("name", dom)
+        try:
+            for page in range(1, int(wc.get("max_pages", 5)) + 1):
+                items = json.loads(http_get(f"https://{dom}/wp-json/wc/store/v1/products?per_page=100&page={page}", timeout=30))
+                if not isinstance(items, list):
+                    break
+                for it in items:
+                    pr = it.get("prices") or {}
+                    if pr.get("currency_code", "EUR") != "EUR" or it.get("is_in_stock") is False:
+                        continue
+                    unit = 10 ** int(pr.get("currency_minor_unit", 2))
+                    try:
+                        price = int(pr.get("price")) / unit
+                        regular = int(pr.get("regular_price") or 0) / unit
+                    except (TypeError, ValueError):
+                        continue
+                    title = html.unescape(it.get("name") or "")
+                    if price <= 0 or GIFT_RE.search(title) or SERVICE_RE.search(title):
+                        continue
+                    out.append(Obs(
+                        key=f"woo:{dom}:{it.get('id')}", title=title, price=price,
+                        url=it.get("permalink") or f"https://{dom}/", source=f"Boutique {name}", merchant=name,
+                        category=shop.get("category"), reference=f"SKU {it['sku']}" if it.get("sku") else None,
+                        claimed_ref_price=regular if regular > price else None, in_stock=True, text=title,
+                    ))
+                n += len(items)
+                if len(items) < 100:
+                    break
+                time.sleep(1)
             db.log(f"boutique {dom}", "ok", n)
         except Exception as e:
             db.log(f"boutique {dom}", "erreur", n, f"{type(e).__name__}: {e}")
+    return out
+
+
+TG_POST_RE = re.compile(r'data-post="([^"]+)"(.*?)(?=data-post="|\Z)', re.S)
+TG_TEXT_RE = re.compile(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', re.S)
+TG_TIME_RE = re.compile(r'<time[^>]+datetime="([^"]+)"')
+
+
+def parse_telegram(page_html: str, ch: dict) -> list[Obs]:
+    """Messages de l'aperçu public d'une chaîne (https://t.me/s/<nom>)."""
+    out = []
+    for post, body in TG_POST_RE.findall(page_html):
+        m = TG_TEXT_RE.search(body)
+        if not m:
+            continue
+        text = strip_html(m.group(1).replace("<br/>", " \n ").replace("<br>", " \n "))
+        prices = parse_prices(text)
+        if not prices:
+            continue
+        t = TG_TIME_RE.search(body)
+        try:
+            published = datetime.fromisoformat(t.group(1)) if t else None
+        except ValueError:
+            published = None
+        if ch.get("error_feed"):
+            text += " [erreur de prix]"
+        title = text.split("\n")[0].strip()[:200] or text[:200]
+        out.append(Obs(
+            key="tg:" + post, title=title, price=prices[0], url=f"https://t.me/{post}",
+            source=f"Telegram {ch.get('name', ch['channel'])}", category=ch.get("category"),
+            claimed_ref_price=parse_ref_price(text), published=published, text=text,
+        ))
+    return out
+
+
+def fetch_telegram(cfg: dict, db: DB) -> list[Obs]:
+    out = []
+    for ch in cfg.get("telegram", []):
+        try:
+            obs = parse_telegram(http_get(f"https://t.me/s/{ch['channel']}"), ch)
+            out += obs
+            db.log(f"telegram {ch['channel']}", "ok", len(obs))
+        except Exception as e:
+            db.log(f"telegram {ch['channel']}", "erreur", 0, f"{type(e).__name__}: {e}")
     return out
 
 
@@ -818,6 +911,8 @@ def run(cfg: dict, db_path: str, dry_run: bool = False) -> int:
     obs += fetch_rss(cfg, db)
     obs += fetch_pages(cfg, db)
     obs += fetch_shopify(cfg, db)
+    obs += fetch_woocommerce(cfg, db)
+    obs += fetch_telegram(cfg, db)
     keepa_key = os.environ.get("KEEPA_API_KEY")
     if cfg.get("keepa", {}).get("enabled") and keepa_key:
         obs += fetch_keepa_products(cfg, db, keepa_key)
@@ -1032,6 +1127,25 @@ def selftest() -> int:
             claimed_ref_price=249, text="Casque à 24,90€ au lieu de 249€")
     check("prix = prix barré ÷ 10 (motif décimal) → P2 même sans référence vérifiée",
           analyse(db, o, cfg).priority == "P2")
+
+    print("WooCommerce et Telegram :")
+    woo = [{"id": 5, "name": "Perceuse &amp; visseuse", "permalink": "https://w.test/p", "sku": "PV1", "is_in_stock": True,
+            "prices": {"price": "2490", "regular_price": "24900", "currency_code": "EUR", "currency_minor_unit": 2}}]
+    old_get = http_get
+    globals()["http_get"] = lambda url, timeout=25, headers=None: json.dumps(woo if "page=1" in url else [])
+    try:
+        wo = fetch_woocommerce({"woocommerce": {"shops": [{"domain": "w.test", "name": "W"}]}}, db)
+    finally:
+        globals()["http_get"] = old_get
+    check(f"WooCommerce : prix 24,90 €, barré 249 €, nom décodé (obtenu {wo[0].price if wo else None})",
+          len(wo) == 1 and wo[0].price == 24.9 and wo[0].claimed_ref_price == 249 and wo[0].title == "Perceuse & visseuse")
+    check("WooCommerce : motif décimal sur prix barré → P2", analyse(db, wo[0], cfg).priority == "P2")
+    tg_html = (f'<div class="tgme_widget_message" data-post="chaine/42"><div class="tgme_widget_message_text js-message_text">'
+               f'🔥 Écran OLED 27" à 89,99€ au lieu de 899,99€<br/>Lien</div>'
+               f'<time datetime="{(now_utc() - timedelta(minutes=5)).isoformat()}"></time></div>')
+    tg = parse_telegram(tg_html, {"channel": "chaine", "name": "Test"})
+    check(f"Telegram : message lu (prix {tg[0].price if tg else None}, lien {tg[0].url if tg else None})",
+          len(tg) == 1 and tg[0].price == 89.99 and tg[0].claimed_ref_price == 899.99 and tg[0].url == "https://t.me/chaine/42")
 
     print("Déduplication :")
     o = Obs(price=99.90, **base)
