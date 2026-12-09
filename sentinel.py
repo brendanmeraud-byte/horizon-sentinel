@@ -39,7 +39,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 
 try:
     from zoneinfo import ZoneInfo
@@ -943,9 +943,10 @@ def selftest() -> int:
     check("erreur signalée il y a 10 jours → ignorée (probablement expirée)", analyse(db, o, cfg).priority is None)
 
     print("Sources :")
-    rss = """<?xml version="1.0"?><rss xmlns:pepper="http://www.pepper.com/rss"><channel>
+    recent = format_datetime(now_utc() - timedelta(hours=1))  # date relative : le test ne vieillit pas
+    rss = f"""<?xml version="1.0"?><rss xmlns:pepper="http://www.pepper.com/rss"><channel>
       <item><title>Erreur de prix : Perceuse Makita DHP485 à 19,90€ au lieu de 199€ chez Brico</title>
-      <link>https://example.com/deal/1</link><pubDate>Fri, 04 Dec 2026 17:50:00 +0000</pubDate>
+      <link>https://example.com/deal/1</link><pubDate>{recent}</pubDate>
       <description>Probable bug</description><pepper:merchant name="Brico Dépôt" price="19.90"/></item>
       <item><title>Câble USB-C 2m</title><link>https://example.com/2</link></item>
     </channel></rss>"""
