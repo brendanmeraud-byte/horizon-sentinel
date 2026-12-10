@@ -3,7 +3,12 @@ name: horizon-sentinel
 on:
   schedule:
     - cron: "*/10 * * * *"   # toutes les 10 min (GitHub peut retarder de quelques minutes)
-  workflow_dispatch: {}        # bouton « Run workflow » pour lancer à la main
+  workflow_dispatch:           # bouton « Run workflow » pour lancer à la main
+    inputs:
+      test_notification:
+        description: "Envoyer aussi un message de test sur Telegram"
+        type: boolean
+        default: false
 
 concurrency:
   group: horizon-sentinel
@@ -27,6 +32,17 @@ jobs:
           path: data/sentinel.db
           key: sentinel-db-${{ github.run_id }}
           restore-keys: sentinel-db-
+
+      - name: Message de test Telegram (lancement manuel uniquement)
+        if: ${{ inputs.test_notification }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=🔔 Test HORIZON SENTINEL : si cette notification s'affiche sur votre téléphone, tout fonctionne." \
+            | grep -q '"ok":true'
 
       - name: Auto-test de la logique de détection
         run: python sentinel.py --selftest
